@@ -1,7 +1,7 @@
 import { WORKOUTS, EXERCISES, CIRCUIT_SIZE, LONG_REST_CHOICES, WORK_SECONDS, REST_SECONDS, sanitizeCircuit, buildCircuitWorkout } from './workouts.js';
 import { normalizeWorkout, positionAt, summarize } from './model.js';
 import { Player } from './player.js';
-import { unlockAudio, countBeep, goBeep, say, hush } from './audio.js';
+import { unlockAudio, countBeep, goBeep, say, hush, setAudioPrefs, CHIMES, previewChime, listVoices, onVoicesChanged, speechSupported } from './audio.js';
 import { keepAwake, allowSleep } from './wakelock.js';
 
 // ───────── Setup ─────────
@@ -26,7 +26,15 @@ const store = {
   },
 };
 
-const settings = { voice: store.get('voice', true) };
+const settings = {
+  voice: store.get('voice', true),
+  chime: store.get('chime', 'chime'),
+  volume: store.get('chimeVolume', 0.8),
+  voiceURI: store.get('voiceURI', null),
+  rate: store.get('voiceRate', 1),
+};
+const applyAudioPrefs = () => setAudioPrefs({ chime: settings.chime, volume: settings.volume, voiceURI: settings.voiceURI, rate: settings.rate });
+applyAudioPrefs();
 
 // The workout comes from the circuit saved on the Edit Workout screen,
 // unless ?workout=<id> asks for one of the fixed WORKOUTS.
@@ -41,7 +49,7 @@ loadWorkout();
 
 const $ = (id) => document.getElementById(id);
 const el = {
-  start: $('start'), editor: $('editor'), workout: $('workout'), finished: $('finished'),
+  start: $('start'), editor: $('editor'), settings: $('settings'), workout: $('workout'), finished: $('finished'),
   where: $('wk-where'), set: $('wk-set'), elapsed: $('wk-elapsed'),
   dial: $('dial'), countdown: $('countdown'), unit: $('unit'),
   nameBox: $('name-box'), name: $('ex-name'), strip: $('strip'), next: $('next'),
@@ -170,7 +178,7 @@ el.voiceToggle.addEventListener('click', () => {
 // ───────── Screens ─────────
 
 function show(screen) {
-  for (const s of [el.start, el.editor, el.workout, el.finished]) s.hidden = s !== screen;
+  for (const s of [el.start, el.editor, el.settings, el.workout, el.finished]) s.hidden = s !== screen;
   if (screen !== el.workout) {
     document.body.dataset.state = 'work';
     document.body.style.removeProperty('--accent');
@@ -295,6 +303,136 @@ function saveEditor() {
 $('edit-btn').addEventListener('click', openEditor);
 $('ed-save').addEventListener('click', saveEditor);
 $('ed-cancel').addEventListener('click', () => show(el.start));
+
+// ───────── Settings ─────────
+
+const RATES = [['Slower', 0.85], ['Normal', 1], ['Faster', 1.15]];
+
+function sampleLine() {
+  const first = W.segments.find((x) => x.type === 'work');
+  return first ? `Next: ${spoken(first)}` : 'Next: rest';
+}
+
+function optionRow({ name, hint, checked, onPick, onPreview }) {
+  const li = document.createElement('li');
+  li.innerHTML = `<button class="opt" role="radio"><span class="opt-dot"></span><span class="opt-text"><span class="opt-name"></span><span class="opt-hint"></span></span></button>
+    <button class="icon-btn" aria-label="Preview">▶&#xFE0E;</button>`;
+  const [opt, play] = li.querySelectorAll('button');
+  opt.setAttribute('aria-checked', String(checked));
+  li.querySelector('.opt-name').textContent = name;
+  li.querySelector('.opt-hint').textContent = hint;
+  play.setAttribute('aria-label', `Preview ${name}`);
+  opt.addEventListener('click', onPick);
+  play.addEventListener('click', onPreview);
+  return li;
+}
+
+function saveAudio(key, storeKey) {
+  store.set(storeKey, settings[key]);
+  applyAudioPrefs();
+}
+
+function openSettings() {
+  renderSettings();
+  show(el.settings);
+  $('st-scroll').scrollTop = 0;
+}
+
+function renderSettings() {
+  const chimes = $('st-chimes');
+  chimes.innerHTML = '';
+  for (const c of CHIMES) {
+    chimes.appendChild(optionRow({
+      name: c.name,
+      hint: c.hint,
+      checked: settings.chime === c.id,
+      onPick: () => {
+        settings.chime = c.id;
+        saveAudio('chime', 'chime');
+        previewChime(c.id);
+        renderSettings();
+      },
+      onPreview: () => previewChime(c.id),
+    }));
+  }
+
+  const vol = $('st-volume');
+  vol.value = String(Math.round(settings.volume * 100));
+  $('st-vol-val').textContent = `· ${vol.value}%`;
+
+  const rate = $('st-rate');
+  rate.innerHTML = '';
+  for (const [label, r] of RATES) {
+    const b = document.createElement('button');
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(settings.rate === r));
+    b.textContent = label;
+    b.addEventListener('click', () => {
+      settings.rate = r;
+      saveAudio('rate', 'voiceRate');
+      say(sampleLine());
+      renderSettings();
+    });
+    rate.appendChild(b);
+  }
+
+  renderVoices();
+}
+
+function renderVoices() {
+  const list = $('st-voices');
+  list.innerHTML = '';
+  if (!speechSupported()) {
+    $('st-voice-hint').textContent = '';
+    list.innerHTML = '<li class="opt-empty">This browser can’t speak, so cues are chimes only.</li>';
+    return;
+  }
+  const voices = listVoices();
+  $('st-voice-hint').textContent = voices.length ? `· ${voices.length} on this device` : '';
+  const pick = (uri) => () => {
+    settings.voiceURI = uri;
+    saveAudio('voiceURI', 'voiceURI');
+    say(sampleLine(), { voiceURI: uri });
+    renderVoices();
+  };
+  const known = voices.some((v) => v.voiceURI === settings.voiceURI);
+  list.appendChild(optionRow({
+    name: 'System default',
+    hint: 'Whatever this device uses',
+    checked: !settings.voiceURI || !known,
+    onPick: pick(null),
+    onPreview: () => say(sampleLine(), { voiceURI: null }),
+  }));
+  for (const v of voices) {
+    list.appendChild(optionRow({
+      name: v.name,
+      hint: v.lang + (v.localService ? '' : ' · needs internet'),
+      checked: settings.voiceURI === v.voiceURI,
+      onPick: pick(v.voiceURI),
+      onPreview: () => say(sampleLine(), { voiceURI: v.voiceURI }),
+    }));
+  }
+}
+
+onVoicesChanged(() => {
+  if (!el.settings.hidden) renderVoices();
+});
+
+$('st-volume').addEventListener('input', (e) => {
+  settings.volume = Number(e.target.value) / 100;
+  $('st-vol-val').textContent = `· ${e.target.value}%`;
+  applyAudioPrefs();
+});
+$('st-volume').addEventListener('change', () => {
+  store.set('chimeVolume', settings.volume);
+  previewChime(settings.chime);
+});
+
+$('settings-btn').addEventListener('click', openSettings);
+$('st-done').addEventListener('click', () => {
+  hush();
+  show(el.start);
+});
 
 // ───────── Workout ─────────
 

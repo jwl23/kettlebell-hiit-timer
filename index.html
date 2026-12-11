@@ -24,7 +24,10 @@
     <header class="start-head">
       <div class="start-top">
         <div class="eyebrow" id="start-eyebrow"></div>
-        <button class="btn btn-ghost btn-pill" id="edit-btn">Edit workout</button>
+        <div class="start-btns">
+          <button class="btn btn-ghost btn-pill" id="settings-btn">Settings</button>
+          <button class="btn btn-ghost btn-pill" id="edit-btn">Edit workout</button>
+        </div>
       </div>
       <h1 class="start-title" id="start-title"></h1>
       <p class="start-summary" id="start-summary"></p>
@@ -65,6 +68,36 @@
     <div class="ed-actions">
       <button class="btn btn-accent" id="ed-save">Save</button>
       <button class="btn btn-ghost" id="ed-cancel">Cancel</button>
+    </div>
+  </main>
+
+  <!-- ───────── Settings ───────── -->
+  <main id="settings" class="screen screen-editor" hidden>
+    <header class="ed-head">
+      <div class="eyebrow">Settings</div>
+      <h1 class="ed-title">Sounds and voice</h1>
+      <p class="start-summary">Tap an option to choose it and hear it. ▶&#xFE0E; plays it without choosing.</p>
+    </header>
+    <div class="ed-scroll" id="st-scroll">
+      <div class="ed-section">
+        <div class="ed-label">Chime</div>
+        <ul class="opt-list" id="st-chimes" role="radiogroup" aria-label="Chime"></ul>
+      </div>
+      <div class="ed-section">
+        <div class="ed-label">Chime volume <span id="st-vol-val"></span></div>
+        <input class="range" type="range" id="st-volume" min="10" max="100" step="5" aria-label="Chime volume">
+      </div>
+      <div class="ed-section">
+        <div class="ed-label">Voice speed</div>
+        <div class="seg" id="st-rate" role="radiogroup" aria-label="Voice speed"></div>
+      </div>
+      <div class="ed-section">
+        <div class="ed-label">Voice <span id="st-voice-hint"></span></div>
+        <ul class="opt-list" id="st-voices" role="radiogroup" aria-label="Voice"></ul>
+      </div>
+    </div>
+    <div class="ed-actions">
+      <button class="btn btn-accent" id="st-done">Done</button>
     </div>
   </main>
 

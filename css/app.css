@@ -255,6 +255,41 @@ body { overflow: hidden; transition: background-color .35s ease; }
 .ed-actions #ed-cancel { width: 130px; }
 .btn:disabled { opacity: .35; cursor: default; transform: none; filter: none; }
 
+/* ───────── Settings ───────── */
+
+.start-btns { display: flex; gap: 8px; }
+
+.opt-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--track); }
+.opt-list li { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--track); }
+.opt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 64px;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.opt:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.opt-dot { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--dim); display: grid; place-items: center; }
+.opt[aria-checked="true"] .opt-dot { border-color: var(--accent); }
+.opt[aria-checked="true"] .opt-dot::after { content: ''; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); }
+.opt-text { min-width: 0; }
+.opt-name { display: block; font: 500 20px/1.2 var(--body); overflow-wrap: anywhere; }
+.opt-hint { display: block; margin-top: 3px; font: 400 18px/1.3 var(--body); color: var(--dim); }
+.opt-list .icon-btn { font-size: 15px; }
+.opt-empty { padding: 14px 0; color: var(--dim); font: italic 400 18px/1.3 var(--body); }
+
+.range { width: 100%; height: 36px; accent-color: var(--accent); }
+
+.ed-actions #st-done { flex: 1; }
+
 /* ───────── Workout ───────── */
 
 .screen-workout { --dial: min(86vw, 44dvh); }
