@@ -1,4 +1,4 @@
-import { WORKOUTS, DEFAULT_WORKOUT_ID } from './workouts.js';
+import { WORKOUTS, EXERCISES, CIRCUIT_SIZE, LONG_REST_CHOICES, WORK_SECONDS, REST_SECONDS, sanitizeCircuit, buildCircuitWorkout } from './workouts.js';
 import { normalizeWorkout, positionAt, summarize } from './model.js';
 import { Player } from './player.js';
 import { unlockAudio, countBeep, goBeep, say, hush } from './audio.js';
@@ -8,8 +8,7 @@ import { keepAwake, allowSleep } from './wakelock.js';
 
 const params = new URLSearchParams(location.search);
 const SPEED = clamp(parseFloat(params.get('speed')) || 1, 0.1, 100); // ?speed=10 → a round in ~36 s
-const workoutDef = WORKOUTS.find((w) => w.id === (params.get('workout') || DEFAULT_WORKOUT_ID)) ?? WORKOUTS[0];
-const W = normalizeWorkout(workoutDef);
+const fixedDef = params.get('workout') ? WORKOUTS.find((w) => w.id === params.get('workout')) : null;
 
 const store = {
   get(key, fallback) {
@@ -29,9 +28,20 @@ const store = {
 
 const settings = { voice: store.get('voice', true) };
 
+// The workout comes from the circuit saved on the Edit Workout screen,
+// unless ?workout=<id> asks for one of the fixed WORKOUTS.
+let circuit = sanitizeCircuit(store.get('circuit', null));
+let workoutDef;
+let W;
+function loadWorkout() {
+  workoutDef = fixedDef ?? buildCircuitWorkout(circuit);
+  W = normalizeWorkout(workoutDef);
+}
+loadWorkout();
+
 const $ = (id) => document.getElementById(id);
 const el = {
-  start: $('start'), workout: $('workout'), finished: $('finished'),
+  start: $('start'), editor: $('editor'), workout: $('workout'), finished: $('finished'),
   where: $('wk-where'), set: $('wk-set'), elapsed: $('wk-elapsed'),
   dial: $('dial'), countdown: $('countdown'), unit: $('unit'),
   nameBox: $('name-box'), name: $('ex-name'), strip: $('strip'), next: $('next'),
@@ -93,7 +103,8 @@ const spoken = (seg) => (seg.say ?? seg.name).replace(/\//g, ', ');
 function renderStart() {
   $('start-eyebrow').textContent = W.name;
   const minutes = W.roundSeconds / 60;
-  const len = Number.isInteger(minutes) ? `${cap(word(minutes))}-minute` : fmt(W.roundSeconds);
+  const len = Number.isInteger(minutes) ? `${cap(word(minutes))}-minute`
+    : Number.isInteger(minutes * 2) ? `${Math.floor(minutes)}½-minute` : fmt(W.roundSeconds);
   $('start-title').innerHTML = W.repeat ? `${len}<br>round, on repeat` : `${len}<br>workout`;
   $('start-summary').textContent = workoutDef.summary ?? autoSummary();
 
@@ -127,6 +138,7 @@ function renderStart() {
     list.appendChild(li);
   });
 
+  $('edit-btn').hidden = !!fixedDef;
   renderVoiceToggle();
 }
 
@@ -158,12 +170,131 @@ el.voiceToggle.addEventListener('click', () => {
 // ───────── Screens ─────────
 
 function show(screen) {
-  for (const s of [el.start, el.workout, el.finished]) s.hidden = s !== screen;
+  for (const s of [el.start, el.editor, el.workout, el.finished]) s.hidden = s !== screen;
   if (screen !== el.workout) {
     document.body.dataset.state = 'work';
     document.body.style.removeProperty('--accent');
   }
 }
+
+// ───────── Edit workout ─────────
+
+let draft = null; // { exercises: [id | null × 4], longRestSeconds }
+let flashSlot = -1;
+
+const exLabel = (id) => EXERCISES[id].set ?? EXERCISES[id].name;
+const exDetail = (id) => (EXERCISES[id].sides ? `${WORK_SECONDS / 2}s each side` : `${WORK_SECONDS}s`) + ` · rest ${REST_SECONDS}s`;
+
+function openEditor() {
+  draft = { exercises: [...circuit.exercises], longRestSeconds: circuit.longRestSeconds };
+  flashSlot = -1;
+  renderEditor();
+  show(el.editor);
+  $('ed-slots').closest('.ed-scroll').scrollTop = 0;
+}
+
+function renderEditor() {
+  const slots = $('ed-slots');
+  slots.innerHTML = '';
+  draft.exercises.forEach((id, i) => {
+    const li = document.createElement('li');
+    li.className = (id ? '' : 'is-empty') + (i === flashSlot ? ' is-new' : '');
+    li.innerHTML = `<span class="ed-num"></span><div class="ed-name"></div>
+      <button class="icon-btn" data-act="up" aria-label="Move up">↑</button>
+      <button class="icon-btn" data-act="down" aria-label="Move down">↓</button>
+      <button class="icon-btn" data-act="remove" aria-label="Remove">×</button>`;
+    li.querySelector('.ed-num').textContent = String(i + 1).padStart(2, '0');
+    const name = li.querySelector('.ed-name');
+    if (id) {
+      name.textContent = exLabel(id);
+      const sub = document.createElement('span');
+      sub.className = 'ed-sub';
+      sub.textContent = exDetail(id);
+      name.appendChild(sub);
+    } else {
+      name.textContent = 'Empty: add from the library';
+    }
+    const [up, down, remove] = li.querySelectorAll('button');
+    up.disabled = !id || i === 0;
+    down.disabled = !id || i === CIRCUIT_SIZE - 1;
+    remove.disabled = !id;
+    up.addEventListener('click', () => moveSlot(i, -1));
+    down.addEventListener('click', () => moveSlot(i, 1));
+    remove.addEventListener('click', () => setSlot(i, null));
+    slots.appendChild(li);
+  });
+  flashSlot = -1;
+
+  const rest = $('ed-rest');
+  rest.innerHTML = '';
+  for (const secs of LONG_REST_CHOICES) {
+    const b = document.createElement('button');
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(draft.longRestSeconds === secs));
+    b.textContent = clock(secs);
+    b.addEventListener('click', () => {
+      draft.longRestSeconds = secs;
+      renderEditor();
+    });
+    rest.appendChild(b);
+  }
+
+  const full = draft.exercises.every(Boolean);
+  const lib = $('ed-lib');
+  lib.innerHTML = '';
+  for (const id of Object.keys(EXERCISES)) {
+    const chosen = draft.exercises.includes(id);
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.textContent = exLabel(id);
+    b.classList.toggle('is-chosen', chosen);
+    b.disabled = full && !chosen;
+    b.setAttribute('aria-pressed', String(chosen));
+    b.addEventListener('click', () => {
+      if (chosen) setSlot(draft.exercises.indexOf(id), null);
+      else {
+        const i = draft.exercises.indexOf(null);
+        if (i >= 0) {
+          flashSlot = i;
+          setSlot(i, id);
+        }
+      }
+    });
+    li.appendChild(b);
+    lib.appendChild(li);
+  }
+  const free = draft.exercises.filter((x) => !x).length;
+  $('ed-lib-hint').textContent = free ? `· ${free} slot${free === 1 ? '' : 's'} open` : '· remove one to swap';
+  $('ed-save').disabled = !full;
+  $('ed-save').textContent = full ? 'Save' : `Pick ${free} more`;
+}
+
+function setSlot(i, id) {
+  draft.exercises[i] = id;
+  renderEditor();
+}
+
+function moveSlot(i, dir) {
+  const j = i + dir;
+  if (j < 0 || j >= CIRCUIT_SIZE) return;
+  const ex = draft.exercises;
+  [ex[i], ex[j]] = [ex[j], ex[i]];
+  flashSlot = j;
+  renderEditor();
+}
+
+function saveEditor() {
+  if (!draft.exercises.every(Boolean)) return;
+  circuit = sanitizeCircuit(draft);
+  store.set('circuit', circuit);
+  loadWorkout();
+  renderStart();
+  show(el.start);
+}
+
+$('edit-btn').addEventListener('click', openEditor);
+$('ed-save').addEventListener('click', saveEditor);
+$('ed-cancel').addEventListener('click', () => show(el.start));
 
 // ───────── Workout ─────────
 
@@ -242,8 +373,14 @@ function onEnterSegment(pos) {
   if (pos.type === 'rest' && pos.next) {
     speak(`Next: ${spoken(pos.next)}`, 900);
   } else if (pos.type === 'longRest' && pos.next) {
-    speak(`Round ${pos.round} done. Rest ${pos.seconds >= 60 ? word(Math.round(pos.seconds / 60)) + ' minutes' : pos.seconds + ' seconds'}. Next: ${spoken(pos.next)}`, 1100);
+    speak(`Round ${pos.round} done. Rest ${spokenDuration(pos.seconds)}. Next: ${spoken(pos.next)}`, 1100);
   }
+}
+
+function spokenDuration(s) {
+  if (s % 60 === 0) return `${word(s / 60)} minute${s === 60 ? '' : 's'}`;
+  if (s === 90) return 'a minute and a half';
+  return `${s} seconds`;
 }
 
 function speak(text, delayMs = 0) {

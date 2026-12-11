@@ -1,11 +1,34 @@
 // Run with: node tests/model.test.mjs
 import assert from 'node:assert/strict';
-import { WORKOUTS } from '../js/workouts.js';
+import { WORKOUTS, EXERCISES, buildCircuitWorkout, sanitizeCircuit } from '../js/workouts.js';
 import { normalizeWorkout, positionAt, summarize } from '../js/model.js';
 import { Player } from '../js/player.js';
 
 // Every workout you define must load without errors.
 for (const w of WORKOUTS) normalizeWorkout(w);
+
+// Every library exercise builds a valid 60-second set.
+for (const id of Object.keys(EXERCISES)) {
+  const others = Object.keys(EXERCISES).filter((x) => x !== id).slice(0, 3);
+  const cw = normalizeWorkout(buildCircuitWorkout({ exercises: [id, ...others], longRestSeconds: 60 }));
+  assert.equal(cw.blocks[0].workSeconds, 40);
+  assert.equal(cw.blocks[0].restSeconds, 20);
+}
+
+// A custom circuit plays in the chosen order with the chosen long rest.
+const C = normalizeWorkout(buildCircuitWorkout({ exercises: ['rdls', 'halos', 'kb_pullovers', 'swings'], longRestSeconds: 90 }));
+assert.equal(C.roundSeconds, 4 * 60 + 90);
+assert.deepEqual(C.blocks.map((b) => b.set), ['RDLs', 'Halos', 'KB pullovers', 'Swings', 'Rest']);
+assert.equal(positionAt(C, 10).name, 'RDLs');
+assert.equal(positionAt(C, 75).name, 'Halo, left');
+assert.equal(positionAt(C, 95).name, 'Halo, right');
+assert.equal(positionAt(C, 10 + 240).type, 'longRest');
+assert.equal(positionAt(C, 10 + 330).round, 2);
+
+// Bad saved data falls back to the default circuit.
+assert.deepEqual(sanitizeCircuit({ exercises: ['swings', 'swings', 'rdls', 'halos'] }).exercises, ['halos', 'curls_overheads', 'swings', 'thrusters']);
+assert.deepEqual(sanitizeCircuit(null).longRestSeconds, 120);
+assert.equal(sanitizeCircuit({ exercises: ['rdls', 'halos', 'swings', 'thrusters'], longRestSeconds: 45 }).longRestSeconds, 120);
 
 // The logic tests use a fixed copy of the original routine, so editing
 // workouts.js never breaks them.

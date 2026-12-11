@@ -6,22 +6,19 @@ The design is "The Arc" (Claude Design, turn 2). The countdown drains around a h
 
 ## Changing the exercises
 
-Edit [`js/workouts.js`](js/workouts.js). A workout is a library of named `blocks` plus a `sequence` that sets the order they play in:
+Tap **Edit workout** on the Start screen. Pick any 4 exercises from the library, put them in order with the ↑ ↓ buttons, and choose the rest after the circuit (1:00, 1:30 or 2:00). Each exercise is one set of 40 seconds of work and then 20 seconds of rest. The choice is saved on the device (in `localStorage`), so each phone keeps its own circuit.
+
+To add an exercise to the library, add it to `EXERCISES` in [`js/workouts.js`](js/workouts.js):
 
 ```js
-blocks: {
-  upper:    { set: 'Upper',     segments: [ { name: 'Halo, clockwise', short: 'Halo cw', seconds: 10, type: 'work' }, … ] },
-  fullBody: { set: 'Full Body', segments: [ … ] },
-  longRest: { set: 'Rest',      segments: [ { name: 'Rest', seconds: 120, type: 'longRest' } ] },
-},
-sequence: ['upper', 'fullBody', 'upper', 'fullBody', 'longRest'],
+goblet_squats: { name: 'Goblet squats', short: 'Goblets', say: 'goblet squats' },
+halos:         { name: 'Halos', sides: true, sideName: 'Halo' },   // 20s left, then 20s right
 ```
 
-- Changing an exercise inside `upper` changes minutes 1 and 3 together.
-- `type` is `work`, `rest` or `longRest`. Durations can be anything, and the minute strip, Start-screen list, totals and voice cues all follow the data.
-- Optional fields: `short` (compact label on the Start screen), `say` (how the voice pronounces it), and `accent` on a block (a different work colour for that set).
-- The flat format from the original brief (`blocks: [ … ]` as an array) is accepted too.
-- To add another workout, add it to `WORKOUTS` and open the app with `?workout=<id>`.
+- `name` is what the big screen shows. `set` (optional) is the label in lists and the chip, `short` is the compact Start-screen label, and `say` is how the voice pronounces it.
+- `sides: true` splits the 40 seconds into left and right halves.
+- The timings live at the top of the same file (`WORK_SECONDS`, `REST_SECONDS`, `LONG_REST_CHOICES`).
+- Fixed workouts in `WORKOUTS` still work: open the app with `?workout=<id>`. A workout is a library of named `blocks` plus a `sequence` that sets their order, and `type` is `work`, `rest` or `longRest`.
 
 The timer ([`js/player.js`](js/player.js), [`js/model.js`](js/model.js)) knows nothing about this routine. It steps through whatever list it is given.
 

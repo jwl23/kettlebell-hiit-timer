@@ -22,7 +22,10 @@
   <!-- ───────── Start ───────── -->
   <main id="start" class="screen screen-start" hidden>
     <header class="start-head">
-      <div class="eyebrow" id="start-eyebrow"></div>
+      <div class="start-top">
+        <div class="eyebrow" id="start-eyebrow"></div>
+        <button class="btn btn-ghost btn-pill" id="edit-btn">Edit workout</button>
+      </div>
       <h1 class="start-title" id="start-title"></h1>
       <p class="start-summary" id="start-summary"></p>
     </header>
@@ -38,6 +41,30 @@
         </button>
       </div>
       <button class="btn btn-hero" id="start-btn">Start</button>
+    </div>
+  </main>
+
+  <!-- ───────── Edit workout ───────── -->
+  <main id="editor" class="screen screen-editor" hidden>
+    <header class="ed-head">
+      <div class="eyebrow">Edit workout</div>
+      <h1 class="ed-title">Your circuit</h1>
+      <p class="start-summary">Pick 4 exercises. Each is 40s work, 20s rest.</p>
+    </header>
+    <div class="ed-scroll">
+      <ol class="ed-slots" id="ed-slots"></ol>
+      <div class="ed-section">
+        <div class="ed-label">Rest after the circuit</div>
+        <div class="seg" id="ed-rest" role="radiogroup" aria-label="Rest after the circuit"></div>
+      </div>
+      <div class="ed-section">
+        <div class="ed-label">Exercise library <span id="ed-lib-hint"></span></div>
+        <ul class="ed-lib" id="ed-lib"></ul>
+      </div>
+    </div>
+    <div class="ed-actions">
+      <button class="btn btn-accent" id="ed-save">Save</button>
+      <button class="btn btn-ghost" id="ed-cancel">Cancel</button>
     </div>
   </main>
 
