@@ -105,7 +105,7 @@ function renderStart() {
   const minutes = W.roundSeconds / 60;
   const len = Number.isInteger(minutes) ? `${cap(word(minutes))}-minute`
     : Number.isInteger(minutes * 2) ? `${Math.floor(minutes)}½-minute` : fmt(W.roundSeconds);
-  $('start-title').innerHTML = W.repeat ? `${len}<br>round, on repeat` : `${len}<br>workout`;
+  $('start-title').innerHTML = W.repeat ? `${len} round, on repeat` : `${len} workout`;
   $('start-summary').textContent = workoutDef.summary ?? autoSummary();
 
   const list = $('routine');
@@ -114,7 +114,7 @@ function renderStart() {
   W.blocks.forEach((b, i) => {
     const a = Math.floor(b.start / 60) + 1;
     const z = Math.ceil(b.end / 60);
-    const minLabel = Number.isInteger(b.start / 60) ? (a === z ? `MIN ${a}` : `MIN ${a}–${z}`) : clock(b.start);
+    const minLabel = Number.isInteger(b.start / 60) ? (a === z ? `Min ${a}` : `Min ${a}–${z}`) : clock(b.start);
 
     let title = b.isRest && b.segments.every((s) => s.type === 'longRest') ? 'Long rest' : b.set || `Block ${i + 1}`;
     let detail;
@@ -128,7 +128,7 @@ function renderStart() {
         .map((s) => (s.type === 'work' ? `${s.short ?? s.name} ${s.seconds}` : `rest ${s.seconds}`))
         .join(' · ');
     }
-    if (!seen.has(b.key)) seen.set(b.key, minLabel.replace('MIN', 'minute'));
+    if (!seen.has(b.key)) seen.set(b.key, minLabel.replace('Min', 'minute'));
 
     const li = document.createElement('li');
     li.innerHTML = `<span class="r-min${b.isRest ? ' is-rest' : ''}"></span><div class="r-body"><div class="r-set"></div><div class="r-detail"></div></div>`;
@@ -406,7 +406,7 @@ function render(pos, t) {
   if (pos.type === 'work' && pos.accent) body.style.setProperty('--accent', pos.accent);
   else body.style.removeProperty('--accent');
 
-  set('where', el.where, 'text', `R${pos.round} · MIN ${pos.minute}`);
+  set('where', el.where, 'text', `R${pos.round} · Min ${pos.minute}`);
   set('set', el.set, 'text', pos.type === 'longRest' ? 'Rest' : pos.set);
   set('elapsed', el.elapsed, 'text', clock(t));
 
@@ -441,12 +441,14 @@ function render(pos, t) {
 }
 
 // ───────── Exercise-name auto-fit ─────────
-// One line as large as fits; very long names drop to two balanced lines.
+// One line up to NAME_MAX px; names too long for that drop to two balanced lines.
 
+const NAME_MAX = 32;
+const NAME_FONT = "'IM Fell French Canon', 'EB Garamond', Georgia, serif";
 let measureCtx;
 function textWidth(text, px) {
   measureCtx ??= document.createElement('canvas').getContext('2d');
-  measureCtx.font = `400 ${px}px Anton, 'Arial Narrow', Impact, sans-serif`;
+  measureCtx.font = `400 ${px}px ${NAME_FONT}`;
   return measureCtx.measureText(text).width * 1.005;
 }
 
@@ -472,12 +474,12 @@ function fitName(text, force = false) {
   fitCache = { text, w: W_, h: H };
   if (!W_ || H <= 0) return;
 
-  const up = text.toUpperCase();
+  const up = text;
   const maxW = W_ * 0.98;
-  const minOne = Math.max(22, W_ * 0.074);
+  const minOne = 24;
   let size = 0;
   let wrap = false;
-  for (let s = Math.floor(Math.min(W_ * 0.16, H * 0.9)); s >= minOne; s--) {
+  for (let s = Math.floor(Math.min(NAME_MAX, W_ * 0.16, H * 0.9)); s >= minOne; s--) {
     if (textWidth(up, s) <= maxW) {
       size = s;
       break;
@@ -487,7 +489,7 @@ function fitName(text, force = false) {
     const words = up.split(/\s+/).flatMap((w) => w.split(/(?<=[/\-])/)).filter(Boolean);
     wrap = true;
     size = 18;
-    for (let s = Math.floor(Math.min(W_ * 0.12, H * 0.45)); s >= 18; s--) {
+    for (let s = Math.floor(Math.min(NAME_MAX, W_ * 0.12, H * 0.45)); s >= 18; s--) {
       const lines = greedyLines(words, s, maxW);
       if (lines.length <= 2 && Math.max(...lines.map((l) => textWidth(l, s))) <= maxW) {
         size = s;

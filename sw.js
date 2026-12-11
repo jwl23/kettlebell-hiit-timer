@@ -2,7 +2,7 @@
 // the next load) with the cache as the offline fallback. Google Fonts are
 // cache-first since their URLs are versioned.
 
-const VERSION = 'v4';
+const VERSION = 'v5';
 const APP_CACHE = `kbhiit-app-${VERSION}`;
 const FONT_CACHE = 'kbhiit-fonts';
 
@@ -23,7 +23,7 @@ const APP_FILES = [
   './icons/icon-maskable-512.png',
 ];
 
-const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Anton&family=IBM+Plex+Mono:wght@400;500&display=swap';
+const FONT_CSS = 'https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=IM+Fell+French+Canon&display=swap';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
