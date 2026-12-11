@@ -3,6 +3,7 @@ import { normalizeWorkout, positionAt, summarize } from './model.js';
 import { Player } from './player.js';
 import { unlockAudio, countBeep, goBeep, say, hush, setAudioPrefs, CHIMES, previewChime, listVoices, onVoicesChanged, speechSupported } from './audio.js';
 import { keepAwake, allowSleep } from './wakelock.js';
+import { TEXT_FONTS, HEAD_FONTS, SIZE_MIN, SIZE_MAX, SIZE_STEP, TYPE_DEFAULTS, sanitizeType, applyType, headFontCss, textFontCss } from './type.js';
 
 // ───────── Setup ─────────
 
@@ -35,6 +36,9 @@ const settings = {
 };
 const applyAudioPrefs = () => setAudioPrefs({ chime: settings.chime, volume: settings.volume, voiceURI: settings.voiceURI, rate: settings.rate });
 applyAudioPrefs();
+
+let type = sanitizeType(store.get('type', TYPE_DEFAULTS));
+applyType(type);
 
 // The workout comes from the circuit saved on the Edit Workout screen,
 // unless ?workout=<id> asks for one of the fixed WORKOUTS.
@@ -313,17 +317,23 @@ function sampleLine() {
   return first ? `Next: ${spoken(first)}` : 'Next: rest';
 }
 
-function optionRow({ name, hint, checked, onPick, onPreview }) {
+function optionRow({ name, hint, checked, onPick, onPreview, font }) {
   const li = document.createElement('li');
-  li.innerHTML = `<button class="opt" role="radio"><span class="opt-dot"></span><span class="opt-text"><span class="opt-name"></span><span class="opt-hint"></span></span></button>
-    <button class="icon-btn" aria-label="Preview">▶&#xFE0E;</button>`;
+  li.innerHTML = `<button class="opt" role="radio"><span class="opt-dot"></span><span class="opt-text"><span class="opt-name"></span><span class="opt-hint"></span></span></button>`
+    + (onPreview ? `<button class="icon-btn" aria-label="Preview">▶&#xFE0E;</button>` : '');
   const [opt, play] = li.querySelectorAll('button');
   opt.setAttribute('aria-checked', String(checked));
-  li.querySelector('.opt-name').textContent = name;
-  li.querySelector('.opt-hint').textContent = hint;
-  play.setAttribute('aria-label', `Preview ${name}`);
+  const nameEl = li.querySelector('.opt-name');
+  nameEl.textContent = name;
+  if (font) nameEl.style.fontFamily = font;
+  const hintEl = li.querySelector('.opt-hint');
+  if (hint) hintEl.textContent = hint;
+  else hintEl.remove();
   opt.addEventListener('click', onPick);
-  play.addEventListener('click', onPreview);
+  if (play) {
+    play.setAttribute('aria-label', `Preview ${name}`);
+    play.addEventListener('click', onPreview);
+  }
   return li;
 }
 
@@ -377,7 +387,71 @@ function renderSettings() {
   }
 
   renderVoices();
+  renderType();
 }
+
+// ───────── Fonts and sizes ─────────
+
+function setType(patch) {
+  type = sanitizeType({ ...type, ...patch });
+  applyType(type);
+  store.set('type', type);
+  fitCache = { text: null, w: 0, h: 0 };
+}
+
+function renderType() {
+  const textList = $('st-text-fonts');
+  textList.innerHTML = '';
+  for (const f of TEXT_FONTS) {
+    textList.appendChild(optionRow({
+      name: f.name,
+      hint: f.id === TYPE_DEFAULTS.textFont ? 'Default' : '',
+      font: f.css,
+      checked: type.textFont === f.id,
+      onPick: () => {
+        setType({ textFont: f.id });
+        renderType();
+      },
+    }));
+  }
+
+  const headList = $('st-head-fonts');
+  headList.innerHTML = '';
+  for (const f of HEAD_FONTS) {
+    headList.appendChild(optionRow({
+      name: f.name,
+      hint: f.id === TYPE_DEFAULTS.headFont ? 'Default' : f.css ? '' : 'Headers use the text font',
+      font: f.css ?? textFontCss(type),
+      checked: type.headFont === f.id,
+      onPick: () => {
+        setType({ headFont: f.id });
+        renderType();
+      },
+    }));
+  }
+
+  for (const [key, id] of [['textSize', 'st-text-size'], ['headSize', 'st-head-size']]) {
+    const r = $(id);
+    r.min = String(SIZE_MIN);
+    r.max = String(SIZE_MAX);
+    r.step = String(SIZE_STEP);
+    r.value = String(type[key]);
+    $(id + '-val').textContent = `· ${type[key]}%`;
+  }
+}
+
+for (const [key, id] of [['textSize', 'st-text-size'], ['headSize', 'st-head-size']]) {
+  // Resizes live while dragging; the Settings screen itself is the preview.
+  $(id).addEventListener('input', (e) => {
+    setType({ [key]: Number(e.target.value) });
+    $(id + '-val').textContent = `· ${type[key]}%`;
+  });
+}
+
+$('st-type-reset').addEventListener('click', () => {
+  setType(TYPE_DEFAULTS);
+  renderType();
+});
 
 function renderVoices() {
   const list = $('st-voices');
@@ -581,12 +655,11 @@ function render(pos, t) {
 // ───────── Exercise-name auto-fit ─────────
 // One line up to NAME_MAX px; names too long for that drop to two balanced lines.
 
-const NAME_MAX = 32;
-const NAME_FONT = "'IM Fell French Canon', 'EB Garamond', Georgia, serif";
+const NAME_MAX = 32; // at 100% header size
 let measureCtx;
 function textWidth(text, px) {
   measureCtx ??= document.createElement('canvas').getContext('2d');
-  measureCtx.font = `400 ${px}px ${NAME_FONT}`;
+  measureCtx.font = `400 ${px}px ${headFontCss(type)}`;
   return measureCtx.measureText(text).width * 1.005;
 }
 
@@ -614,10 +687,11 @@ function fitName(text, force = false) {
 
   const up = text;
   const maxW = W_ * 0.98;
-  const minOne = 24;
+  const nameMax = NAME_MAX * (type.headSize / 100);
+  const minOne = Math.min(24, nameMax);
   let size = 0;
   let wrap = false;
-  for (let s = Math.floor(Math.min(NAME_MAX, W_ * 0.16, H * 0.9)); s >= minOne; s--) {
+  for (let s = Math.floor(Math.min(nameMax, W_ * 0.16, H * 0.9)); s >= minOne; s--) {
     if (textWidth(up, s) <= maxW) {
       size = s;
       break;
@@ -627,7 +701,7 @@ function fitName(text, force = false) {
     const words = up.split(/\s+/).flatMap((w) => w.split(/(?<=[/\-])/)).filter(Boolean);
     wrap = true;
     size = 18;
-    for (let s = Math.floor(Math.min(NAME_MAX, W_ * 0.12, H * 0.45)); s >= 18; s--) {
+    for (let s = Math.floor(Math.min(nameMax, W_ * 0.12, H * 0.45)); s >= 18; s--) {
       const lines = greedyLines(words, s, maxW);
       if (lines.length <= 2 && Math.max(...lines.map((l) => textWidth(l, s))) <= maxW) {
         size = s;

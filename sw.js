@@ -2,7 +2,7 @@
 // the next load) with the cache as the offline fallback. Google Fonts are
 // cache-first since their URLs are versioned.
 
-const VERSION = 'v6';
+const VERSION = 'v7';
 const APP_CACHE = `kbhiit-app-${VERSION}`;
 const FONT_CACHE = 'kbhiit-fonts';
 
@@ -16,6 +16,7 @@ const APP_FILES = [
   './js/player.js',
   './js/wakelock.js',
   './js/workouts.js',
+  './js/type.js',
   './manifest.webmanifest',
   './icons/icon.svg',
   './icons/icon-192.png',
@@ -23,7 +24,7 @@ const APP_FILES = [
   './icons/icon-maskable-512.png',
 ];
 
-const FONT_CSS = 'https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=IM+Fell+French+Canon&display=swap';
+const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,400;0,700;1,400&family=Figtree:wght@400;600&family=DM+Sans:opsz,wght@9..40,400;9..40,600&family=Source+Sans+3:wght@400;600&family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=IM+Fell+French+Canon&family=IM+Fell+English&family=IM+Fell+Double+Pica&family=IM+Fell+Great+Primer&family=IM+Fell+DW+Pica&display=swap';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -39,7 +40,13 @@ self.addEventListener('install', (event) => {
         if (res.ok) {
           const css = await res.clone().text();
           await fonts.put(FONT_CSS, res);
-          const urls = [...css.matchAll(/url\((https:[^)]+)\)/g)].map((m) => m[1]);
+          // Only the default fonts' latin files: the rest are cached the first
+          // time they are used (cache-first, below), so pre-caching stays small.
+          const DEFAULT_FAMILIES = ['Lato', 'IM Fell French Canon'];
+          const urls = [...css.matchAll(/\/\* latin \*\/\s*@font-face\s*{([^}]*)}/g)]
+            .filter((m) => DEFAULT_FAMILIES.some((f) => m[1].includes(`'${f}'`)))
+            .map((m) => m[1].match(/url\((https:[^)]+)\)/)?.[1])
+            .filter(Boolean);
           await Promise.all(urls.map((u) => fetch(u, { mode: 'cors' }).then((r) => r.ok && fonts.put(u, r)).catch(() => {})));
         }
       } catch {}

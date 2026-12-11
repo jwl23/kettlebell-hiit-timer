@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=IM+Fell+French+Canon&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,400;0,700;1,400&family=Figtree:wght@400;600&family=DM+Sans:opsz,wght@9..40,400;9..40,600&family=Source+Sans+3:wght@400;600&family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=IM+Fell+French+Canon&family=IM+Fell+English&family=IM+Fell+Double+Pica&family=IM+Fell+Great+Primer&family=IM+Fell+DW+Pica&display=swap">
   <link rel="stylesheet" href="css/app.css">
   <script type="module" src="js/app.js"></script>
 </head>
@@ -75,7 +75,7 @@
   <main id="settings" class="screen screen-editor" hidden>
     <header class="ed-head">
       <div class="eyebrow">Settings</div>
-      <h1 class="ed-title">Sounds and voice</h1>
+      <h1 class="ed-title">Sounds, voice and text</h1>
       <p class="start-summary">Tap an option to choose it and hear it. ▶&#xFE0E; plays it without choosing.</p>
     </header>
     <div class="ed-scroll" id="st-scroll">
@@ -94,6 +94,26 @@
       <div class="ed-section">
         <div class="ed-label">Voice <span id="st-voice-hint"></span></div>
         <ul class="opt-list" id="st-voices" role="radiogroup" aria-label="Voice"></ul>
+      </div>
+      <div class="ed-section">
+        <div class="ed-label">Text font</div>
+        <ul class="opt-list" id="st-text-fonts" role="radiogroup" aria-label="Text font"></ul>
+      </div>
+      <div class="ed-section">
+        <div class="ed-label">Text size <span id="st-text-size-val"></span></div>
+        <input class="range" type="range" id="st-text-size" aria-label="Text size">
+      </div>
+      <div class="ed-section">
+        <div class="ed-label">Header font</div>
+        <ul class="opt-list" id="st-head-fonts" role="radiogroup" aria-label="Header font"></ul>
+      </div>
+      <div class="ed-section">
+        <div class="ed-label">Header size <span id="st-head-size-val"></span></div>
+        <input class="range" type="range" id="st-head-size" aria-label="Header size">
+        <div class="setting-hint">Also sizes the countdown and the exercise name.</div>
+      </div>
+      <div class="ed-section">
+        <button class="btn btn-ghost btn-pill" id="st-type-reset">Reset fonts and sizes</button>
       </div>
     </div>
     <div class="ed-actions">

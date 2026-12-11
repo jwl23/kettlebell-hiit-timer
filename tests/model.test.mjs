@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { WORKOUTS, EXERCISES, buildCircuitWorkout, sanitizeCircuit } from '../js/workouts.js';
 import { normalizeWorkout, positionAt, summarize } from '../js/model.js';
 import { Player } from '../js/player.js';
+import { sanitizeType, headFontCss, TYPE_DEFAULTS } from '../js/type.js';
 
 // Every workout you define must load without errors.
 for (const w of WORKOUTS) normalizeWorkout(w);
@@ -98,5 +99,11 @@ p.start();
 now = 1000; assert.equal(p.elapsed(), 10);
 p.pause(); now = 60000; assert.equal(p.elapsed(), 10);
 p.resume(); now = 61000; assert.equal(p.elapsed(), 20);
+
+// Saved font settings: unknown fonts fall back, sizes clamp to 80–140%.
+assert.deepEqual(sanitizeType(null), TYPE_DEFAULTS);
+assert.deepEqual(sanitizeType({ textFont: 'comic-sans', headFont: 'nope', textSize: 300, headSize: 10 }),
+  { textFont: 'lato', headFont: 'fell-french-canon', textSize: 140, headSize: 80 });
+assert.match(headFontCss({ textFont: 'figtree', headFont: 'match-text' }), /Figtree/);
 
 console.log('model tests passed');
